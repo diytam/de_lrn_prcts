@@ -1,35 +1,49 @@
+import datetime
 import xml.etree.ElementTree as ET
-from datetime import datetime, timedelta
 
 import requests
 from airflow.sdk import dag, task
 
-default_args = {"owner": "tam", "retries": 1, "retry_delay": timedelta(minutes=5)}
+url = "https://cbr.ru/scripts/XML_daily.asp"
+
+
+default_args = {
+    "owner": "diytam",
+    "retries": 3,
+    "retry_delay": datetime.timedelta(minutes=5),
+}
 
 
 @dag(
-    dag_id="currency_dollar_api",
+    dag_id="currency_getting_from_api_dag",
+    start_date=datetime.datetime(2026, 12, 20),
+    schedule="@daily",
     default_args=default_args,
-    schedule="@hourly",
-    start_date=datetime(2026, 12, 8),
-    description="Get currency dollar from cbr.ru",
-    tags=["currency", "api"],
 )
-def currency_api_dag():
+def currency_getting_from_api_dag():
 
     @task
-    def get_currency_dollar() -> str:
-        url = "https://cbr.ru/scripts/XML_daily.asp"
-        content = requests.get(url)
-        if content.status_code == 200:
-            root = ET.fromstring(content.text)
-            for child in root:
-                code = child.find("CharCode").text
-                if code == "USD":
-                    value = child.find("Value").text
-                    return value
+    def get_status_conneting_api():
+        return requests.get(url, timeout=10).status_code
 
-    get_currency_dollar()
+    @task
+    def get_dollar_value():
+        response = requests.get(url=url, timeout=10)
+
+        if response.status_code == 200:
+            root = ET.fromstring(response.text)
+
+            for elem in root:
+                char_code = elem.find("CharCode").text
+
+                if char_code == "USD":
+                    return elem.find("Value").text
+
+            return None
+        return None
+
+    status = get_status_conneting_api()
+    dollar = get_dollar_value()
 
 
-currency_api_dag()
+currency_getting_from_api_dag()
